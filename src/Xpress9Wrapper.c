@@ -110,8 +110,14 @@ XPRESS9DLL_API UINT Decompress(XPRESS9_CONTEXT* context, BYTE *compressed, INT c
 exit:
     if (detach) {
         Xpress9DecoderDetach(&status, context->decoder, compressed, compressedSize);
+        if (status.m_uStatus != Xpress9Status_OK || originalSize == 0) {
+            // A failed decode leaves the decoder mid-stream and still attached to the
+            // caller's buffer, so Detach refuses and every later Attach would fail.
+            // Force a fresh session so the context stays usable.
+            Xpress9DecoderStartSession(&status, context->decoder, 1);
+        }
     }
-    
+
     return originalSize;
 }
 
