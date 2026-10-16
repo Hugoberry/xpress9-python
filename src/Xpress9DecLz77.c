@@ -1084,6 +1084,15 @@ Xpress9DecoderFetchDecompressedData (
         (*pDecoder->m_DecodeData.m_pLz77DecProc) (pStatus, pDecoder);
         DEBUG_PERF_STOP (pDecoder->m_DebugPerf.m_uDecoder);
 
+        //
+        // the LZ77 decoder bails out on corrupted data without updating the decode
+        // position, so without this check the loop would re-enter it forever
+        //
+        if (pStatus->m_uStatus != Xpress9Status_OK)
+        {
+            goto Failure;
+        }
+
         pDecoder->m_DecodeData.m_uDecodedSizeBits += BIORD_TELL_CONSUMED_BITS_STATE (pDecoder->m_DecodeData.m_BioState, pDst);
         pDecoder->m_DecodeData.m_uBlockDecodedBytes += pDecoder->m_DecodeData.m_uDecodePosition;
     }
