@@ -58,6 +58,17 @@ else:
     print("Data mismatch!")
 ```
 
+### Optimization level
+
+The encoder has two optimization levels. Level 1 uses lazy match evaluation, which usually gives slightly smaller output (about 0.2–2.5% in our tests) at a small cost in speed:
+
+```python
+x = Xpress9(optimization_level=1)
+compressed = x.compress(data, len(data))
+```
+
+The level is set per object, because consecutive `compress()` calls on one object produce consecutive blocks of a single stream. Decompression works the same for both levels.
+
 ## License
 
 This project is licensed under the MIT License.

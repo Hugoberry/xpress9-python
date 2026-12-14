@@ -207,6 +207,39 @@ def error_handling_test():
     
     return all_passed
 
+def optimization_level_test():
+    """Round-trip at both optimization levels, as single blocks and as a multi-block stream."""
+    print("\nRunning Optimization Level Tests:")
+    print("-" * 50)
+
+    data = b"".join(b"row %d, value %d, name item-%d;" % (i, i * 7 % 13, i % 97) for i in range(40000))
+    chunks = [data[i:i + 64 * 1024] for i in range(0, len(data), 64 * 1024)]
+    all_passed = True
+
+    for level in (0, 1):
+        x = Xpress9(optimization_level=level)
+        assert x.optimization_level == level
+        compressed = x.compress(data, len(data))
+        ok = Xpress9().decompress(compressed, len(data)) == data
+
+        # Consecutive calls on one object form one stream; decode it with one object.
+        enc, dec = Xpress9(optimization_level=level), Xpress9()
+        blocks = [enc.compress(c, len(c)) for c in chunks]
+        ok = ok and all(dec.decompress(b, len(c)) == c for b, c in zip(blocks, chunks))
+
+        print(f"Level {level}: {len(data)} -> {len(compressed)} bytes, {len(chunks)}-block stream: "
+              + ("PASS" if ok else "FAIL"))
+        all_passed = all_passed and ok
+
+    try:
+        Xpress9(optimization_level=2)
+        print("Invalid level: FAIL - no error raised")
+        all_passed = False
+    except ValueError:
+        print("Invalid level: PASS")
+
+    return all_passed
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Xpress9 Compression E2E Test")
     parser.add_argument("--benchmark", action="store_true", help="Run additional benchmarking tests")
@@ -222,7 +255,11 @@ def main():
         if not run_tests(args):
             print("Main compression tests failed!")
             sys.exit(1)
-            
+
+        if not optimization_level_test():
+            print("Optimization level tests failed!")
+            sys.exit(1)
+
         # # Run edge case tests
         # if not args.skip_edge_cases:
         #     if not edge_cases_test():

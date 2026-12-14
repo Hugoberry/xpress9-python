@@ -32,6 +32,7 @@ typedef void VOID;
 typedef struct {
     XPRESS9_DECODER decoder;   // used for decompression
     XPRESS9_ENCODER encoder; // new: used for compression
+    UINT optimizationLevel;  // encoder optimization level (0 or 1), read when the encoder is created
 } XPRESS9_CONTEXT;
 
 XPRESS9DLL_API XPRESS9_CONTEXT* Initialize();
