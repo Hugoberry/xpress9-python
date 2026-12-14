@@ -6,32 +6,23 @@ Xpress9-python is a lightweight wrapper for the Xpress9 compression library by M
 
 - **Compression:** Compress data using the Xpress9 encoder.
 - **Decompression:** Decompress data using the Xpress9 decoder.
-- **High Performance:** Optimized with compiler flags and optional OpenMP for multi-threading.
+- **High Performance:** Releases the GIL during compression and decompression.
 - **Cross-Platform:** Supports Windows, macOS, and Linux.
-
-## Requirements
-
-- Python 3.8 or higher
-- Cython (>= 0.29.0)
-- setuptools (>= 42)
-- wheel
-- A C compiler (e.g., gcc, clang, or MSVC)
-- OpenMP (optional, for enhanced performance on Linux/Windows)
 
 ## Installation
 
-Clone the repository and build the extension:
+```bash
+pip install xpress9
+```
+
+Prebuilt wheels are published for Linux (x86_64, aarch64, glibc and musl), macOS (universal2) and Windows (x64). They use Python's stable ABI, so one wheel works on CPython 3.9 and every later version. On other platforms or interpreters pip builds from source, which needs a C compiler.
+
+To build from a checkout:
 
 ```bash
 git clone https://github.com/Hugoberry/xpress9-python
-cd xpress9
-python setup.py build_ext --inplace
-```
-
-Alternatively, if the package is available on PyPI, install it with pip:
-
-```bash
-pip install xpress9
+cd xpress9-python
+pip install .
 ```
 
 ## Usage
