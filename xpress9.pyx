@@ -6,15 +6,37 @@ from libc.string cimport memcpy
 from xpress9 cimport XPRESS9_CONTEXT, Initialize, Terminate, Decompress, Compress, BYTE, UINT, INT
 
 cdef class Xpress9:
-    """ Python Wrapper for Xpress9 C Library """
+    """
+    Python Wrapper for Xpress9 C Library
+
+    Xpress9(optimization_level=0)
+
+    optimization_level: encoder optimization level, 0 (default) or 1.
+    Level 1 uses lazy match evaluation: output is usually slightly smaller
+    and compression slightly slower. The level applies to every compress()
+    call on this object, because consecutive calls produce consecutive
+    blocks of one stream. Decompression is not affected.
+    """
 
     cdef XPRESS9_CONTEXT* context
 
-    def __cinit__(self):
+    def __cinit__(self, *args, **kwargs):
         """ Initialize the library and allocate context. """
         self.context = Initialize()
         if self.context is NULL:
             raise MemoryError("Failed to initialize Xpress9.")
+
+    def __init__(self, optimization_level=0):
+        if optimization_level not in (0, 1):
+            raise ValueError(f"optimization_level must be 0 or 1, got {optimization_level!r}")
+        if self.context.encoder is not NULL:
+            raise RuntimeError("optimization_level can't change after compress() has been called")
+        self.context.optimizationLevel = optimization_level
+
+    @property
+    def optimization_level(self):
+        """ Encoder optimization level (0 or 1) used by compress(). """
+        return self.context.optimizationLevel
 
     def __dealloc__(self):
         """ Cleanup and free resources. """

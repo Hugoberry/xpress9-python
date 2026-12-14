@@ -1,12 +1,13 @@
 # xpress9.pxd
 
 cdef extern from "Xpress9Wrapper.h":
-    ctypedef struct XPRESS9_CONTEXT:
-        void* decoder
-        void* encoder
     ctypedef unsigned int UINT
     ctypedef unsigned char BYTE
     ctypedef int INT
+    ctypedef struct XPRESS9_CONTEXT:
+        void* decoder
+        void* encoder
+        UINT optimizationLevel
 
     XPRESS9_CONTEXT* Initialize() nogil
     void Terminate(XPRESS9_CONTEXT* context) nogil
