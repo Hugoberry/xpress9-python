@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=42", "wheel", "cython>=3.1.0"]
+requires = ["setuptools>=64", "wheel", "cython>=3.1.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "xpress9"
-version = "0.3.9"
+version = "0.3.10"
 description = "Python bindings for the Xpress9 compression library"
 readme = "README.md"
 authors = [
@@ -33,3 +33,22 @@ requires-python = ">=3.8"
 "Homepage" = "https://github.com/Hugoberry/xpress9-python"
 "Bug Tracker" = "https://github.com/Hugoberry/xpress9-python/issues"
 "Source Code" = "https://github.com/Hugoberry/xpress9-python"
+
+[tool.setuptools]
+# The only module is the C extension declared in setup.py.
+py-modules = []
+
+[tool.cibuildwheel]
+# The cp39 wheel is abi3; cibuildwheel reuses it for the later versions and only runs the tests.
+build = "cp39-* cp310-* cp311-* cp312-* cp313-* cp314-*"
+test-command = "python {project}/e2e_test.py"
+
+[tool.cibuildwheel.linux]
+archs = ["native"]
+
+[tool.cibuildwheel.macos]
+archs = ["universal2"]
+environment = { MACOSX_DEPLOYMENT_TARGET = "11.0" }
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64"]

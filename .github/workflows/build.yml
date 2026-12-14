@@ -8,147 +8,63 @@ on:
   release:
     types: [created]
   workflow_dispatch:
-  
+
 jobs:
+  # cibuildwheel brings its own Python interpreters, so the runner image's Python
+  # versions don't matter. Wheels are abi3 (cp39+) and tested on 3.9 through 3.14.
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install setuptools wheel cython build
-
-      - name: Install OpenMP for macOS
-        if: matrix.os == 'macos-latest'
-        run: brew install libomp
-
-      # Set up QEMU for ARM64 cross-compilation on Linux
-      - name: Set up QEMU
-        if: matrix.os == 'ubuntu-latest'
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-
-      # Special handling for macOS universal2 build
-      - name: Build universal2 wheel for macOS
-        if: matrix.os == 'macos-latest'
-        run: |
-          export ARCHFLAGS="-arch x86_64 -arch arm64"
-          export MACOSX_DEPLOYMENT_TARGET="11.0"
-          python -m build --wheel
-        env:
-          CIBW_ARCHS_MACOS: "universal2"
-          MACOSX_DEPLOYMENT_TARGET: "11.0"
-
-      # Use cibuildwheel for Linux to generate manylinux wheels (x86_64 and aarch64)
-      - name: Build manylinux wheels for Linux
-        if: matrix.os == 'ubuntu-latest'
+      - name: Build and test wheels
         uses: pypa/cibuildwheel@v3.4.1
-        env:
-          CIBW_BUILD: cp${{ matrix.python-version == '3.10' && '310' || matrix.python-version == '3.11' && '311' || matrix.python-version == '3.12' && '312' || matrix.python-version == '3.13' && '313' || matrix.python-version == '3.14' && '314' || '39' }}-*
-          CIBW_ARCHS_LINUX: "auto aarch64"
-          CIBW_SKIP: "*-musllinux_*"
 
-      # Build for Windows
-      - name: Build wheel for Windows
-        if: matrix.os == 'windows-latest'
-        run: |
-          python -m build --wheel
+      - name: Check wheels use only the stable ABI
+        if: runner.os == 'Linux'
+        run: pipx run abi3audit --strict --report wheelhouse/*.whl
 
-      # Store wheels - Note the different path for Linux wheels
-      - name: Store built wheels (non-Linux)
-        if: matrix.os != 'ubuntu-latest'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: wheels-${{ matrix.os }}-${{ matrix.python-version }}
-          path: dist/*.whl
-
-      - name: Store built wheels (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@v4
-        with:
-          name: wheels-${{ matrix.os }}-${{ matrix.python-version }}
+          name: wheels-${{ matrix.os }}
           path: wheelhouse/*.whl
 
-  # Test the wheels (x86_64/AMD64 only - native architecture for GitHub runners)
-  test_wheels:
-    needs: build_wheels
-    name: Test wheels on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Download wheels
-        uses: actions/download-artifact@v4
-        with:
-          name: wheels-${{ matrix.os }}-${{ matrix.python-version }}
-          path: dist
-
-      - name: Install wheel
-        run: |
-          python -m pip install --upgrade pip
-          # Use --no-index to only install from dist/ and let pip select compatible wheel
-          python -m pip install --find-links dist --no-index xpress9
-
-      - name: Run end-to-end test
-        run: |
-          python e2e_test.py
-
-  # Build source distribution
+  # Build the sdist and check it installs from source, since that's what pip
+  # falls back to on platforms without a wheel.
   build_sdist:
     name: Build source distribution
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install setuptools wheel cython build
+          python-version: "3.x"
 
       - name: Build sdist
-        run: python -m build --sdist
+        run: pipx run build --sdist
 
-      - name: Store sdist
-        uses: actions/upload-artifact@v4
+      - name: Install from sdist and test
+        run: |
+          python -m pip install dist/*.tar.gz
+          cd "$RUNNER_TEMP" && python "$GITHUB_WORKSPACE/e2e_test.py"
+
+      - uses: actions/upload-artifact@v4
         with:
           name: sdist
           path: dist/*.tar.gz
 
-  # Deploy to PyPI when creating a release
   deploy:
     if: github.event_name == 'release'
-    needs: [build_wheels, test_wheels, build_sdist]
+    needs: [build_wheels, build_sdist]
     runs-on: ubuntu-latest
-    # These permissions are needed for trusted publishing
+    # Needed for trusted publishing
     permissions:
       contents: read
       id-token: write
@@ -156,13 +72,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-
-      - name: Flatten directory structure
-        run: |
-          mkdir -p flat_dist
-          find dist -type f \( -name "*.whl" -o -name "*.tar.gz" \) -exec cp {} flat_dist/ \;
-          rm -rf dist
-          mv flat_dist dist
+          merge-multiple: true
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

@@ -1,0 +1,5 @@
+include README.md LICENSE e2e_test.py
+include xpress9.pyx xpress9.pxd
+recursive-include include *.h *.i *.i2 *.i3
+recursive-include src *.c
+exclude xpress9.c

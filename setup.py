@@ -1,19 +1,12 @@
-import sys
 import platform
-from setuptools import setup, Extension
+import sys
+import sysconfig
+
 from Cython.Build import cythonize
-import os
+from setuptools import Extension, setup
 
-# Read README.md for long description
-with open("README.md", "r", encoding="utf-8") as f:
-    long_description = f.read()
+# Metadata lives in pyproject.toml; this file only describes the C extension.
 
-# Detect platform
-is_macos = sys.platform == "darwin"
-is_windows = sys.platform == "win32"
-is_linux = not is_macos and not is_windows
-
-# Common sources
 sources = [
     "xpress9.pyx",
     "src/Xpress9Wrapper.c",
@@ -24,65 +17,38 @@ sources = [
     "src/Xpress9Misc.c",
 ]
 
-# Default optimization for all platforms
-if is_linux:
-    # Linux gets O2 for stability
-    optimization_flag = "-O2"
+if sys.platform == "win32":
+    extra_compile_args = ["/O2", "/DBUILD_STATIC"]
+elif sys.platform == "darwin":
+    extra_compile_args = ["-O3"]
 else:
-    # Windows and macOS get O3 for performance
-    optimization_flag = "-O3" if not is_windows else "/O2"
+    extra_compile_args = ["-O2", "-fPIC"]
 
-# Compilation flags
-extra_compile_args = [optimization_flag]
-extra_link_args = []
+# Build against the stable ABI (abi3) so one wheel per platform covers CPython 3.9
+# and every later version. Interpreters that can't use it (3.8, free-threaded
+# builds, PyPy) fall back to a regular version-specific build.
+use_limited_api = (
+    platform.python_implementation() == "CPython"
+    and sys.version_info >= (3, 9)
+    and not sysconfig.get_config_var("Py_GIL_DISABLED")
+)
 
-if is_linux:
-    # Linux-specific flags
-    extra_compile_args.extend(["-fopenmp", "-fPIC"])
-    extra_link_args.append("-fopenmp")
-elif is_windows:
-    # Windows-specific flags
-    extra_compile_args.extend(["/openmp", "/DBUILD_STATIC"])
-elif is_macos:
-    # macOS-specific flags if needed
-    pass
+define_macros = []
+options = {}
+if use_limited_api:
+    define_macros.append(("Py_LIMITED_API", "0x03090000"))
+    options["bdist_wheel"] = {"py_limited_api": "cp39"}
 
-# Define the extension
 xpress9_module = Extension(
     "xpress9",
     sources=sources,
     include_dirs=["include"],
+    define_macros=define_macros,
     extra_compile_args=extra_compile_args,
-    extra_link_args=extra_link_args,
+    py_limited_api=use_limited_api,
 )
 
-# Setup
 setup(
-    name="xpress9",
-    version="0.3.9",
-    description="Python bindings for the Xpress9 compression library",
-    long_description=long_description,
-    long_description_content_type="text/markdown",
-    author="Igor Cotruta",
-    author_email="hugoberry314@gmail.com",
-    url="https://github.com/Hugoberry/xpress9-python",
     ext_modules=cythonize([xpress9_module]),
-    python_requires=">=3.8",
-    classifiers=[
-        "Development Status :: 4 - Beta",
-        "Intended Audience :: Developers",
-        "License :: OSI Approved :: MIT License",
-        "Programming Language :: Python :: 3.8",
-        "Programming Language :: Python :: 3.9",
-        "Programming Language :: Python :: 3.10",
-        "Programming Language :: Python :: 3.11",
-        "Programming Language :: Python :: 3.12",
-        "Programming Language :: Python :: 3.13",
-        "Programming Language :: Python :: 3.14",
-        "Operating System :: OS Independent",
-        "Topic :: Software Development :: Libraries :: Python Modules",
-        "Topic :: System :: Archiving :: Compression",
-    ],
-    keywords="compression, xpress9, microsoft",
-    zip_safe=False,
+    options=options,
 )
