@@ -17,12 +17,16 @@ sources = [
     "src/Xpress9Misc.c",
 ]
 
+extra_link_args = []
 if sys.platform == "win32":
     extra_compile_args = ["/O2", "/DBUILD_STATIC"]
 elif sys.platform == "darwin":
     extra_compile_args = ["-O3"]
 else:
-    extra_compile_args = ["-O2", "-fPIC"]
+    # Python's own CFLAGS include -g; without -g0/-s the debug info and symbol
+    # table end up in the shipped .so and bloat the Linux wheels.
+    extra_compile_args = ["-O2", "-fPIC", "-g0"]
+    extra_link_args = ["-s"]
 
 # Build against the stable ABI (abi3) so one wheel per platform covers CPython 3.9
 # and every later version. Interpreters that can't use it (3.8, free-threaded
@@ -45,6 +49,7 @@ xpress9_module = Extension(
     include_dirs=["include"],
     define_macros=define_macros,
     extra_compile_args=extra_compile_args,
+    extra_link_args=extra_link_args,
     py_limited_api=use_limited_api,
 )
 
